@@ -289,6 +289,16 @@
   </div>
 
   <div class="card">
+    <h2><span class="dot"></span>인원수별 균등 배정 참고표 <span style="font-weight:400; font-size:12px; color:var(--gray);">(8~26명)</span></h2>
+    <div style="font-size:11.5px; color:var(--gray); margin-bottom:10px;">팀 개수와 단식·복식 조합을 어떻게 잡으면 모든 사람이 정확히 같은 경기 수를 뛰게 되는지 미리 계산해둔 표예요. 참석 인원 수만 고르면 바로 확인할 수 있습니다.</div>
+    <div class="team-setup" style="margin-bottom:10px;">
+      <label>참석 인원 수</label>
+      <select id="equalGamesN" onchange="renderEqualGamesTable()"></select>
+    </div>
+    <div id="equalGamesResult"></div>
+  </div>
+
+  <div class="card">
     <h2><span class="dot"></span>팀 설정</h2>
     <div class="team-setup">
       <label>팀 개수</label>
@@ -413,6 +423,50 @@ const TIER_OPTIONS = [
 ];
 const TEAM_COLORS = ['#c0392b', '#2166a8', '#1f8a4c', '#b8860b'];
 const TEAM_LABELS_DEFAULT = ['레드팀','블루팀','그린팀','옐로팀'];
+
+// 8~26명, 팀 개수 2~4에 대해 "단식 수 + 복식 수"를 어떻게 잡아야 1인당 경기 수가 정확히 같아지는지
+// 미리 계산해둔 표. 조건: (팀개수-1) × (단식수 + 복식수×2) 가 팀당 인원수로 나누어떨어지면 균등 배정 가능.
+// 단식·복식 드롭다운 범위(각 0~4)를 벗어나지 않는 조합만 담았고, 혼합(단식·복식 모두 포함)을 우선했다.
+const EQUAL_GAMES_DATA = [{"n":8,"opts":[{"tc":2,"size":4,"recs":[{"s":4,"d":4,"g":3,"m":8},{"s":2,"d":3,"g":2,"m":5}]},{"tc":4,"size":2,"recs":[{"s":2,"d":1,"g":6,"m":3},{"s":0,"d":1,"g":3,"m":1}]}]},{"n":9,"opts":[{"tc":3,"size":3,"recs":[{"s":1,"d":1,"g":2,"m":2},{"s":2,"d":2,"g":4,"m":4}]}]},{"n":10,"opts":[{"tc":2,"size":5,"recs":[{"s":2,"d":4,"g":2,"m":6},{"s":4,"d":3,"g":2,"m":7}]}]},{"n":11,"opts":[]},{"n":12,"opts":[{"tc":2,"size":6,"recs":[{"s":4,"d":4,"g":2,"m":8},{"s":2,"d":2,"g":1,"m":4}]},{"tc":3,"size":4,"recs":[{"s":2,"d":2,"g":3,"m":4},{"s":4,"d":1,"g":3,"m":5}]},{"tc":4,"size":3,"recs":[{"s":1,"d":1,"g":3,"m":2},{"s":2,"d":1,"g":4,"m":3}]}]},{"n":13,"opts":[]},{"n":14,"opts":[{"tc":2,"size":7,"recs":[{"s":1,"d":3,"g":1,"m":4},{"s":3,"d":2,"g":1,"m":5}]}]},{"n":15,"opts":[{"tc":3,"size":5,"recs":[{"s":1,"d":2,"g":2,"m":3},{"s":3,"d":1,"g":2,"m":4}]}]},{"n":16,"opts":[{"tc":2,"size":8,"recs":[{"s":2,"d":3,"g":1,"m":5},{"s":4,"d":2,"g":1,"m":6}]},{"tc":4,"size":4,"recs":[{"s":2,"d":1,"g":3,"m":3},{"s":2,"d":3,"g":6,"m":5}]}]},{"n":17,"opts":[]},{"n":18,"opts":[{"tc":2,"size":9,"recs":[{"s":1,"d":4,"g":1,"m":5},{"s":3,"d":3,"g":1,"m":6}]},{"tc":3,"size":6,"recs":[{"s":1,"d":4,"g":3,"m":5},{"s":3,"d":3,"g":3,"m":6}]}]},{"n":19,"opts":[]},{"n":20,"opts":[{"tc":2,"size":10,"recs":[{"s":2,"d":4,"g":1,"m":6},{"s":4,"d":3,"g":1,"m":7}]},{"tc":4,"size":5,"recs":[{"s":1,"d":2,"g":3,"m":3},{"s":3,"d":1,"g":3,"m":4}]}]},{"n":21,"opts":[{"tc":3,"size":7,"recs":[{"s":1,"d":3,"g":2,"m":4},{"s":3,"d":2,"g":2,"m":5}]}]},{"n":22,"opts":[{"tc":2,"size":11,"recs":[{"s":3,"d":4,"g":1,"m":7}]}]},{"n":23,"opts":[]},{"n":24,"opts":[{"tc":2,"size":12,"recs":[{"s":4,"d":4,"g":1,"m":8}]},{"tc":3,"size":8,"recs":[{"s":4,"d":4,"g":3,"m":8},{"s":2,"d":3,"g":2,"m":5}]},{"tc":4,"size":6,"recs":[{"s":2,"d":2,"g":3,"m":4},{"s":4,"d":1,"g":3,"m":5}]}]},{"n":25,"opts":[]},{"n":26,"opts":[{"tc":2,"size":13,"recs":[]}]}];
+
+function renderEqualGamesTable(){
+  const sel = document.getElementById('equalGamesN');
+  const out = document.getElementById('equalGamesResult');
+  if(!sel || !out) return;
+  const n = parseInt(sel.value, 10);
+  const row = EQUAL_GAMES_DATA.find(r=>r.n===n);
+  if(!row || row.opts.length===0){
+    out.innerHTML = `<div class="note-box" style="margin-bottom:0;">${n}명은 2~4팀으로 인원수를 똑같이 나눌 방법이 없어요. 어떤 단식·복식 조합을 쓰든 누군가는 1명과 경기 수가 달라질 수 있습니다 — 인원을 1명 늘리거나 줄이면 완전히 균등해져요.</div>`;
+    return;
+  }
+  let html = '';
+  row.opts.forEach(o=>{
+    html += `<div style="margin-bottom:10px;">
+      <div style="font-size:12.5px; font-weight:700; color:var(--felt-dark); margin-bottom:4px;">${o.tc}팀 (팀당 ${o.size}명)</div>`;
+    if(o.recs.length===0){
+      html += `<div style="font-size:12px; color:var(--gray);">단식·복식 범위(각 0~4) 안에서는 완전 균등 조합을 찾지 못했어요 — 기본값 사용 시 최대 1게임 정도 차이가 생길 수 있습니다.</div>`;
+    } else {
+      html += '<table class="summary-table"><tr><th>단식</th><th>복식</th><th>1인당 경기 수</th><th>타이당 매치 수</th></tr><tbody>'
+        + o.recs.map(r=>`<tr><td>${r.s}</td><td>${r.d}</td><td class="ok">정확히 ${r.g}게임</td><td>${r.m}개</td></tr>`).join('')
+        + '</tbody></table>';
+    }
+    html += '</div>';
+  });
+  out.innerHTML = html;
+}
+
+(function initEqualGamesSelect(){
+  const sel = document.getElementById('equalGamesN');
+  if(!sel) return;
+  for(let n=8;n<=26;n++){
+    const opt = document.createElement('option');
+    opt.value = n; opt.textContent = n+'명';
+    if(n===12) opt.selected = true;
+    sel.appendChild(opt);
+  }
+  renderEqualGamesTable();
+})();
+
 let playerCount = 0;
 let teamCount = 2;
 let currentMode = 'team'; // 'team' (단체전) | 'individual' (개인전)
@@ -1380,6 +1434,11 @@ function fillTieSlots(tie){
     return best;
   }
 
+  // 한 타이 안에서 단식에 이미 나온 선수는, 그 타이의 다른 단식 슬롯에는 가능하면 다시 내보내지 않는다.
+  // (복식과 겹치는 건 소수 인원 팀에서 정상이라 손대지 않지만, "단식에 두 번"은 보통 피해야 할 반복이라
+  // 인원이 충분하면 하드하게 배제하고, 정말 다른 후보가 없을 때만 예외적으로 재출전을 허용한다.)
+  const singlesUsedA = new Set(), singlesUsedB = new Set();
+
   tie.slots.forEach(slot=>{
     const needA = slot.aIds.filter(x=>x===null).length;
     const needB = slot.bIds.filter(x=>x===null).length;
@@ -1387,8 +1446,10 @@ function fillTieSlots(tie){
 
     if(slot.type==='singles'){
       if(needA>0 && needB>0){
-        const candA = teamAPool.filter(p=>!p.doublesOnly);
-        const candB = teamBPool.filter(p=>!p.doublesOnly);
+        let candA = teamAPool.filter(p=>!p.doublesOnly && !singlesUsedA.has(p.id));
+        let candB = teamBPool.filter(p=>!p.doublesOnly && !singlesUsedB.has(p.id));
+        if(candA.length===0) candA = teamAPool.filter(p=>!p.doublesOnly);
+        if(candB.length===0) candB = teamBPool.filter(p=>!p.doublesOnly);
         if(candA.length && candB.length){
           const pair = pickJointSingles(candA, candB);
           if(pair){
@@ -1396,18 +1457,21 @@ function fillTieSlots(tie){
             tmAppearCount[pair[0].id]=(tmAppearCount[pair[0].id]||0)+1;
             tmAppearCount[pair[1].id]=(tmAppearCount[pair[1].id]||0)+1;
             tmBump(tmOppHist, pair[0].id, pair[1].id);
+            singlesUsedA.add(pair[0].id); singlesUsedB.add(pair[1].id);
           }
         }
       } else if(needA>0){
         const fixed = players.find(p=>p.id===slot.bIds[0]);
-        const cand = teamAPool.filter(p=>!p.doublesOnly);
+        let cand = teamAPool.filter(p=>!p.doublesOnly && !singlesUsedA.has(p.id));
+        if(cand.length===0) cand = teamAPool.filter(p=>!p.doublesOnly);
         const picked = cand.length ? pickSingleAgainstFixed(cand, fixed) : null;
-        if(picked){ slot.aIds[0]=picked.id; tmAppearCount[picked.id]=(tmAppearCount[picked.id]||0)+1; tmBump(tmOppHist, picked.id, fixed.id); }
+        if(picked){ slot.aIds[0]=picked.id; tmAppearCount[picked.id]=(tmAppearCount[picked.id]||0)+1; tmBump(tmOppHist, picked.id, fixed.id); singlesUsedA.add(picked.id); }
       } else if(needB>0){
         const fixed = players.find(p=>p.id===slot.aIds[0]);
-        const cand = teamBPool.filter(p=>!p.doublesOnly);
+        let cand = teamBPool.filter(p=>!p.doublesOnly && !singlesUsedB.has(p.id));
+        if(cand.length===0) cand = teamBPool.filter(p=>!p.doublesOnly);
         const picked = cand.length ? pickSingleAgainstFixed(cand, fixed) : null;
-        if(picked){ slot.bIds[0]=picked.id; tmAppearCount[picked.id]=(tmAppearCount[picked.id]||0)+1; tmBump(tmOppHist, fixed.id, picked.id); }
+        if(picked){ slot.bIds[0]=picked.id; tmAppearCount[picked.id]=(tmAppearCount[picked.id]||0)+1; tmBump(tmOppHist, fixed.id, picked.id); singlesUsedB.add(picked.id); }
       }
     } else {
       // 복식: 양쪽 다 2자리 비어있으면 팀A 조합×팀B 조합을 함께 탐색(인원이 적은 팀도 상대 쪽 가장 비슷한 조와 매칭됨)
