@@ -941,6 +941,7 @@ async function saveMemberDB(list){
     await db.collection('ttclub').doc('members').set({ list });
   } catch(e){
     console.error('회원 명단 저장 실패', e);
+    throw e; // 호출부가 실패를 알 수 있도록 다시 던진다 (거짓으로 "완료"라고 표시되는 것을 방지)
   }
 }
 
@@ -965,7 +966,12 @@ async function deleteMember(evt, id){
   evt.preventDefault(); evt.stopPropagation();
   let members = await loadMemberDB();
   members = members.filter(m => m.id !== id);
-  await saveMemberDB(members);
+  try{
+    await saveMemberDB(members);
+  } catch(e){
+    const statusEl = document.getElementById('rosterLoadStatus');
+    if(statusEl) statusEl.textContent = '⚠ 저장에 실패했습니다(브라우저 저장 공간을 사용할 수 없음).';
+  }
   renderMemberList();
 }
 
@@ -987,7 +993,13 @@ async function saveCurrentAsMembers(){
       members.push({ id: 'm_'+Date.now()+'_'+Math.random().toString(36).slice(2,7), name: c.name, rank: c.rank, doublesOnly: c.doublesOnly });
     }
   });
-  await saveMemberDB(members);
+  const statusEl = document.getElementById('rosterLoadStatus');
+  try{
+    await saveMemberDB(members);
+    if(statusEl) statusEl.textContent = `✅ 현재 명단을 저장했습니다 (전체 저장 회원 ${members.length}명).`;
+  } catch(e){
+    if(statusEl) statusEl.textContent = '⚠ 저장에 실패했습니다(브라우저 저장 공간을 사용할 수 없음).';
+  }
   renderMemberList();
 }
 
@@ -1014,9 +1026,14 @@ async function loadDefaultRoster(){
       added++;
     }
   });
-  await saveMemberDB(members);
-  renderMemberList();
-  if(statusEl) statusEl.textContent = `✅ 완료 — 새로 추가 ${added}명, 부수 갱신 ${updated}명 (전체 저장 회원 ${members.length}명)`;
+  try{
+    await saveMemberDB(members);
+    renderMemberList();
+    if(statusEl) statusEl.textContent = `✅ 완료 — 새로 추가 ${added}명, 부수 갱신 ${updated}명 (전체 저장 회원 ${members.length}명)`;
+  } catch(e){
+    renderMemberList();
+    if(statusEl) statusEl.textContent = '⚠ 저장에 실패했습니다(브라우저 저장 공간을 사용할 수 없음).';
+  }
 }
 
 async function fillFromSelectedMembers(){
