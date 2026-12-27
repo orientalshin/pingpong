@@ -177,6 +177,36 @@
   .time-est b{ color:var(--felt-dark); }
 
   .empty-hint{ font-size:13px; color:var(--gray); text-align:center; padding:20px 0; }
+
+  .card{ transition: box-shadow .15s ease; }
+  .btn{ transition: transform .12s ease, box-shadow .12s ease, background .15s ease, opacity .12s ease; }
+  .btn:active:not(:disabled){ transform: scale(0.98); }
+  .btn-add:hover{ background:#e2ece4; }
+  select, input[type=text], textarea{ transition: border-color .12s ease, box-shadow .12s ease; }
+  select:focus, input[type=text]:focus, textarea:focus{
+    outline:none; border-color: var(--felt); box-shadow: 0 0 0 3px rgba(31,92,77,0.12);
+  }
+
+  .team-preview-grid{ display:grid; grid-template-columns:1fr; gap:10px; }
+  .team-preview-group{
+    border-radius:12px; padding:12px 14px; border:1px solid #e7e3d6;
+    background: linear-gradient(180deg, #ffffff, #fbfaf6);
+  }
+  .team-preview-head{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:9px; flex-wrap:wrap; }
+  .team-preview-title{ display:flex; align-items:center; gap:7px; font-weight:800; font-size:13.5px; }
+  .team-preview-stats{ font-size:11.5px; color:var(--gray); white-space:nowrap; }
+  .team-preview-members{ display:flex; flex-wrap:wrap; gap:6px; }
+  .team-preview-chip{
+    display:flex; align-items:center; gap:5px; background:#f3f1e8; border-radius:18px;
+    padding:6px 6px 6px 11px; font-size:12.5px; font-weight:600;
+  }
+  .team-preview-chip .tp-rank{ color:var(--gray); font-size:11px; font-weight:500; }
+  .team-preview-chip select{
+    border:none; background:#ffffff; font-size:11px; color:var(--felt-dark); font-weight:700;
+    padding:3px 4px; border-radius:6px; cursor:pointer; width:auto;
+  }
+  .team-preview-chip select:hover{ background:#e7e3d6; }
+  .team-preview-empty{ font-size:12px; color:var(--gray); padding:4px 0; }
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -306,6 +336,15 @@
     </div>
   </div>
 
+  <div class="card" id="teamPreviewCard">
+    <h2><span class="dot"></span>팀 구성 확인 <span style="font-weight:400; font-size:12px; color:var(--gray);">(대진표 생성 전 점검)</span></h2>
+    <div style="font-size:11.5px; color:var(--gray); margin-bottom:10px;">각 팀의 인원·평균 부수를 확인하고, 칩 옆 드롭다운으로 특정 인원을 바로 다른 팀으로 옮길 수 있어요.</div>
+    <div class="row-actions" style="margin-bottom:10px;">
+      <button class="btn btn-add" onclick="autoAssignTeams()">🔀 실력 균형에 맞게 팀 자동배정</button>
+    </div>
+    <div class="team-preview-grid" id="teamPreviewGrid"></div>
+  </div>
+
   <div class="card" id="teamMatchCard">
     <h2><span class="dot"></span>단체전 설정</h2>
     <div class="team-setup">
@@ -402,6 +441,8 @@ function onTeamCountChange(){
   refreshManualTieSelects();
   if(document.querySelectorAll('.player-row').length > 0){
     autoAssignTeams();
+  } else {
+    renderTeamPreview();
   }
 }
 
@@ -411,6 +452,8 @@ function onModeChange(){
   const isTeam = currentMode === 'team';
   document.getElementById('individualFormatCard').style.display = isTeam ? 'none' : 'block';
   document.getElementById('teamMatchCard').style.display = isTeam ? 'block' : 'none';
+  const tpc = document.getElementById('teamPreviewCard');
+  if(tpc) tpc.style.display = isTeam ? 'block' : 'none';
   document.getElementById('genBtn').style.display = isTeam ? 'none' : 'block';
   document.getElementById('individualNoteBox').style.display = isTeam ? 'none' : 'block';
   document.getElementById('teamModeNoteBox').style.display = isTeam ? 'block' : 'none';
@@ -430,6 +473,7 @@ function refreshTeamSelectLabels(){
     sel.innerHTML = names.map((n,i)=>`<option value="${i}">${n}</option>`).join('');
     if(prevVal!=='' && parseInt(prevVal,10) < names.length) sel.value = prevVal;
   });
+  renderTeamPreview();
 }
 
 function addPlayer(prefill){
@@ -441,10 +485,10 @@ function addPlayer(prefill){
   const names = currentTeamNames();
   div.innerHTML = `
     <input type="text" placeholder="이름" value="${prefill && prefill.name ? prefill.name : ''}">
-    <select class="tier-select">
+    <select class="tier-select" onchange="renderTeamPreview()">
       ${TIER_OPTIONS.map(t=>`<option value="${t.rank}" ${prefill && prefill.rank===t.rank ? 'selected':''}>${t.label}</option>`).join('')}
     </select>
-    <select class="team-select">
+    <select class="team-select" onchange="renderTeamPreview()">
       ${names.map((n,i)=>`<option value="${i}" ${prefill && prefill.team===i ? 'selected':''}>${n}</option>`).join('')}
     </select>
     <label class="doubles-only-label"><input type="checkbox" class="doubles-only-check" ${prefill && prefill.doublesOnly ? 'checked':''} onchange="autoAssignTeams()">복식만</label>
@@ -452,11 +496,13 @@ function addPlayer(prefill){
   `;
   document.getElementById('playerList').appendChild(div);
   updateCount();
+  renderTeamPreview();
 }
 function removePlayer(id){
   const el = document.getElementById(id);
   if(el) el.remove();
   updateCount();
+  renderTeamPreview();
 }
 function updateCount(){
   const n = document.querySelectorAll('.player-row').length;
@@ -510,11 +556,65 @@ function autoAssignTeams(){
     teamN[chosen]++;
     if(item.doublesOnly) teamDO[chosen]++;
   });
+  renderTeamPreview();
+}
+
+function renderTeamPreview(){
+  const grid = document.getElementById('teamPreviewGrid');
+  if(!grid) return;
+  const rows = Array.from(document.querySelectorAll('.player-row'));
+  const names = currentTeamNames();
+  if(rows.length===0){
+    grid.innerHTML = '<div class="team-preview-empty">참가 인원을 추가하면 팀 구성이 여기 표시됩니다.</div>';
+    return;
+  }
+  const byTeam = Array.from({length: Math.max(teamCount, names.length)}, ()=>[]);
+  rows.forEach(row=>{
+    const team = parseInt(row.querySelector('.team-select').value, 10) || 0;
+    const name = row.querySelector('input[type=text]').value.trim() || '이름없음';
+    const rank = parseInt(row.querySelector('.tier-select').value, 10);
+    const doublesOnly = row.querySelector('.doubles-only-check').checked;
+    if(!byTeam[team]) byTeam[team] = [];
+    byTeam[team].push({ rowId: row.id, name, rank, doublesOnly });
+  });
+  let html = '';
+  byTeam.forEach((members, ti)=>{
+    if(ti>=names.length) return;
+    members.sort((a,b)=>a.rank-b.rank);
+    const avg = members.length ? (members.reduce((s,m)=>s+m.rank,0)/members.length).toFixed(1) : '-';
+    let membersHtml = '';
+    if(members.length===0){
+      membersHtml = '<span class="team-preview-empty">아직 배정된 인원이 없어요.</span>';
+    } else {
+      members.forEach(m=>{
+        const opts = names.map((n,i)=>`<option value="${i}" ${i===ti?'selected':''}>${n}</option>`).join('');
+        membersHtml += `<span class="team-preview-chip">${m.name} <span class="tp-rank">${tierLabel(m.rank)}${m.doublesOnly?'·복식만':''}</span>
+          <select onchange="movePlayerToTeam('${m.rowId}', this.value)">${opts}</select>
+        </span>`;
+      });
+    }
+    html += `<div class="team-preview-group" style="border-left:4px solid ${TEAM_COLORS[ti]};">
+      <div class="team-preview-head">
+        <span class="team-preview-title"><span class="team-swatch" style="background:${TEAM_COLORS[ti]}"></span>${names[ti]}</span>
+        <span class="team-preview-stats">${members.length}명 · 평균 ${avg}부</span>
+      </div>
+      <div class="team-preview-members">${membersHtml}</div>
+    </div>`;
+  });
+  grid.innerHTML = html;
+}
+
+function movePlayerToTeam(rowId, teamIdx){
+  const row = document.getElementById(rowId);
+  if(!row) return;
+  row.querySelector('.team-select').value = teamIdx;
+  renderTeamPreview();
 }
 
 renderTeamNameChips();
 updateCount();
 onModeChange();
+renderTeamPreview();
 
 function getCurrentFormat(){
   const el = document.querySelector('input[name="matchFormat"]:checked');
@@ -1517,6 +1617,7 @@ function renderTeamMatchSummary(){
   html += '</div><div class="time-est">각 매치 카드의 승리 버튼을 누르면 타이 전적(과반수 매치 승리팀 기준)과 개인별 승패가 자동 집계됩니다.</div></div>';
 
   html += '<div class="card"><h2><span class="dot"></span>개인별 출전 통계</h2>'
+    + '<div style="font-size:11.5px; color:var(--gray); margin:-4px 0 10px;">같은 팀이라도 총 출전 횟수가 1회 정도 차이 날 수 있어요 — 한 타이당 필요한 선수 자리 수가 팀 인원수로 딱 나누어떨어지지 않을 때 생기는 자연스러운 차이이며, 항상 가능한 한 균등하게(최대 1회 차이) 배정됩니다.</div>'
     + '<table class="summary-table"><tr><th>이름</th><th>팀</th><th>단식</th><th>복식</th><th>승</th><th>패</th></tr><tbody>'
     + Object.values(perPlayerStats).sort((a,b)=> (a.team-b.team) || a.name.localeCompare(b.name,'ko')).map(s=>
         `<tr><td>${s.name}</td><td>${teamNames[s.team]}</td><td>${s.singles}</td><td>${s.doubles}</td><td class="ok">${s.wins}</td><td>${s.losses}</td></tr>`
